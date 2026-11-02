@@ -10,6 +10,14 @@ test_frame_generation_config = executable(
 )
 test('frame-generation-config', test_frame_generation_config)
 
+test_dmi = executable(
+	'test_dmi',
+	[srcdir / 'Utils/Dmi.cpp', 'test_dmi.cpp'],
+	include_directories: [srcdir],
+	cpp_args: gamescope_cpp_args,
+)
+test('dmi', test_dmi)
+
 test('benchmark-tools', find_program('python3', native: true),
   args: [files('test_benchmark.py')])
 

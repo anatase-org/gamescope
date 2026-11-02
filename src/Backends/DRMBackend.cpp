@@ -2983,10 +2983,8 @@ namespace gamescope
 				if ( !bHasKnownHDRInfo )
 				{
 				m_Mutable.HDR.bExposeHDRSupport = true;
-				if (disableInternalPq && GetScreenType() == GAMESCOPE_SCREEN_TYPE_INTERNAL)
-					// Current handheld internal displays have issues
-					// with PQ, e.g., Ayaneo 3, Steam Deck etc.
-					// Use Gamma 2.2 as the safest option for now.
+				if ( disableInternalPq && GetScreenType() == GAMESCOPE_SCREEN_TYPE_INTERNAL )
+					// DMI-quirked internal panels need Gamma 2.2 despite advertising PQ.
 					m_Mutable.HDR.eOutputEncodingEOTF = EOTF_Gamma22;
 				else
 					m_Mutable.HDR.eOutputEncodingEOTF = EOTF_PQ;

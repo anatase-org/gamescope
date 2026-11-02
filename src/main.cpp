@@ -31,6 +31,7 @@
 #include "Utils/Version.h"
 #include "Utils/Process.h"
 #include "Utils/Defer.h"
+#include "Utils/Dmi.h"
 
 #include "backends.h"
 #include "refresh_rate.h"
@@ -213,7 +214,7 @@ const char usage[] =
 	"  --sdr-gamut-wideness           Set the 'wideness' of the gamut for SDR comment. 0 - 1.\n"
 	"  --hdr-sdr-content-nits         set the luminance of SDR content in nits. Default: 400 nits.\n"
 	"  --hdr-itm-enabled              enable SDR->HDR inverse tone mapping. only works for SDR input.\n"
-	"  --hdr-pq-internal-enable       enable PQ transform even on internal displays (e.g. Legion Go 2)\n"
+	"  --hdr-pq-internal-enable       bypass the DMI quirk disabling PQ on affected internal displays\n"
 	"  --hdr-itm-sdr-nits             set the luminance of SDR content in nits used as the input for the inverse tone mapping process.\n"
 	"                                 Default: 100 nits, Max: 1000 nits\n"
 	"  --hdr-itm-target-nits          set the target luminace of the inverse tone mapping process.\n"
@@ -748,6 +749,7 @@ int main(int argc, char **argv)
 {
 	g_argc = argc;
 	g_argv = argv;
+	disableInternalPq = gamescope::Dmi::ShouldDisableInternalPq();
 
 	// Force disable this horrible broken layer.
 	setenv("DISABLE_LAYER_AMD_SWITCHABLE_GRAPHICS_1", "1", 1);
