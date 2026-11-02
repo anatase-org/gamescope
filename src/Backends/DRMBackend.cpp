@@ -3024,8 +3024,9 @@ namespace gamescope
 			hdr_output_metadata defaultHDRMetadata{};
 			hdr_metadata_infoframe *pInfoframe = &defaultHDRMetadata.hdmi_metadata_type1;
 
-			// The mastering display and content light levels describe the source, not
-			// this connector. Leave them zero (unknown) until the app supplies them.
+			// Use the panel's light levels as a fallback until the app supplies metadata.
+			pInfoframe->max_cll = m_Mutable.HDR.uMaxContentLightLevel;
+			pInfoframe->max_fall = m_Mutable.HDR.uMaxFrameAverageLuminance;
 			pInfoframe->eotf = HDMI_EOTF_ST2084;
 			pInfoframe->metadata_type = 0;
 
