@@ -2269,17 +2269,27 @@ using PaintWindowFlags = uint32_t;
 
 wlserver_vk_swapchain_feedback* steamcompmgr_get_base_layer_swapchain_feedback()
 {
-	global_focus_t *pFocus = GetCurrentFocus();
-	if ( !pFocus )
-		return nullptr;
+	const auto *pFocus = GetCurrentFocus();
+	auto *pBaseCommit = pFocus ? pFocus->HeldCommits[ HELD_COMMIT_BASE ].get() : nullptr;
+	auto *pBaseFeedback = pBaseCommit && pBaseCommit->feedback ? &*pBaseCommit->feedback : nullptr;
 
-	if ( pFocus->HeldCommits[ HELD_COMMIT_BASE ] == nullptr )
-		return nullptr;
+	if ( !g_bOutputHDREnabled || ( pBaseFeedback && pBaseFeedback->hdr_metadata_blob ) )
+		return pBaseFeedback;
 
-	if ( !pFocus->HeldCommits[ HELD_COMMIT_BASE ]->feedback )
-		return nullptr;
+	// A game can still supply HDR metadata while Steam covers its window.
+	// if we do not fallback to it the TV may modeset when steam comes into focus
+	for ( auto *w : GetGlobalPossibleFocusWindows() )
+	{
+		if ( w->type == steamcompmgr_win_type_t::XDG && !w->xdg().surface.mapped )
+			continue;
 
-	return &(*pFocus->HeldCommits[ HELD_COMMIT_BASE ]->feedback);
+		auto *pCommit = get_window_last_done_commit_peek( w );
+		if ( pCommit && pCommit->feedback && pCommit->feedback->hdr_metadata_blob &&
+		     pCommit->surf && pCommit->surf == w->current_surface() && ColorspaceIsHDR( pCommit->colorspace() ) )
+			return &*pCommit->feedback;
+	}
+
+	return pBaseFeedback;
 }
 
 gamescope::ConVar<bool> cv_paint_debug_pause_base_plane( "paint_debug_pause_base_plane", false, "Pause updates to the base plane." );
