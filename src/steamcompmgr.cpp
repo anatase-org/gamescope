@@ -1980,9 +1980,14 @@ bool MouseCursor::getTexture()
 				}
 			} 
 			std::vector<uint32_t> resizeBuffer( nDesiredWidth * nDesiredHeight );
-			stbir_resize_uint8_srgb( (unsigned char *)pixels.data(),       image->width,  image->height,  0,
-									 (unsigned char *)resizeBuffer.data(), nDesiredWidth, nDesiredHeight, 0,
-									 4, 3, STBIR_FLAG_ALPHA_PREMULTIPLIED );
+			// stb's default cubic upscaler can assert on rounded weights under fast math.
+			const auto horizontalFilter = nDesiredWidth > image->width ? STBIR_FILTER_TRIANGLE : STBIR_FILTER_DEFAULT;
+			const auto verticalFilter = nDesiredHeight > image->height ? STBIR_FILTER_TRIANGLE : STBIR_FILTER_DEFAULT;
+			stbir_resize( pixels.data(), image->width, image->height, 0,
+			              resizeBuffer.data(), nDesiredWidth, nDesiredHeight, 0,
+			              STBIR_TYPE_UINT8, 4, 3, STBIR_FLAG_ALPHA_PREMULTIPLIED,
+			              STBIR_EDGE_CLAMP, STBIR_EDGE_CLAMP, horizontalFilter, verticalFilter,
+			              STBIR_COLORSPACE_SRGB, nullptr );
 
 			cursorBuffer = std::vector<uint32_t>(surfaceWidth * surfaceHeight);
 			for (int i = 0; i < nDesiredHeight; i++)
