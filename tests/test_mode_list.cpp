@@ -54,3 +54,48 @@ TEST_CASE("Mode list parse rejects out-of-range values", "[mode_list]") {
 	REQUIRE( parsed[0].uHeight == 1080 );
 	REQUIRE( parsed[0].uRefresh == 60 );
 }
+
+TEST_CASE("Display mode properties publish only changed values", "[mode_list]") {
+	const std::vector<BackendMode> modes = {
+		{ 3840, 2160, 144 },
+		{ 1920, 1080, 60 },
+	};
+	auto external = MakeDisplayModePropertyState( true, modes );
+	REQUIRE( external.modes == "3840x2160@144 1920x1080@60" );
+
+	auto changes = GetDisplayModePropertyChanges( std::nullopt, external );
+	REQUIRE( changes.modes );
+	REQUIRE( changes.external );
+
+	changes = GetDisplayModePropertyChanges( external, external );
+	REQUIRE_FALSE( changes.modes );
+	REQUIRE_FALSE( changes.external );
+
+	auto changedModes = MakeDisplayModePropertyState( true, std::span{ modes }.first( 1 ) );
+	changes = GetDisplayModePropertyChanges( external, changedModes );
+	REQUIRE( changes.modes );
+	REQUIRE_FALSE( changes.external );
+
+	auto internal = MakeDisplayModePropertyState( false, modes );
+	REQUIRE( internal.modes.empty() );
+	changes = GetDisplayModePropertyChanges( std::nullopt, internal );
+	REQUIRE( changes.modes );
+	REQUIRE( changes.external );
+	changes = GetDisplayModePropertyChanges( external, internal );
+	REQUIRE( changes.modes );
+	REQUIRE( changes.external );
+	changes = GetDisplayModePropertyChanges( internal, internal );
+	REQUIRE_FALSE( changes.modes );
+	REQUIRE_FALSE( changes.external );
+	changes = GetDisplayModePropertyChanges( internal, external );
+	REQUIRE( changes.modes );
+	REQUIRE( changes.external );
+}
+
+TEST_CASE("Display mode property truncation preserves complete modes", "[mode_list]") {
+	const std::vector<BackendMode> modes( 1000, { 3840, 2160, 144 } );
+	const auto state = MakeDisplayModePropertyState( true, modes );
+	REQUIRE( state.modes.size() <= 4095 );
+	REQUIRE( state.modes.ends_with( "3840x2160@144" ) );
+	REQUIRE( state.modes.size() == ( sizeof( "3840x2160@144 " ) - 1 ) * 292 - 1 );
+}

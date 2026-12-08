@@ -3,6 +3,7 @@
 #include "gamescope_shared.h"
 
 #include <cstdio>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -48,6 +49,51 @@ namespace gamescope
             modes.push_back( mode );
         }
         return modes;
+    }
+
+    // Steam treats property writes as display-change events, even if the
+    // values haven't changed. Compare the two properties independently.
+    struct DisplayModePropertyState
+    {
+        bool external = false;
+        std::string modes;
+    };
+
+    struct DisplayModePropertyChanges
+    {
+        bool modes;
+        bool external;
+    };
+
+    inline DisplayModePropertyChanges GetDisplayModePropertyChanges(
+        const std::optional<DisplayModePropertyState> &previous,
+        const DisplayModePropertyState &next )
+    {
+        return {
+            .modes = !previous || previous->external != next.external || previous->modes != next.modes,
+            .external = !previous || previous->external != next.external,
+        };
+    }
+
+    inline DisplayModePropertyState MakeDisplayModePropertyState(
+        bool external, std::span<const BackendMode> modes )
+    {
+        DisplayModePropertyState state{ .external = external, .modes = {} };
+        if ( !external )
+            return state;
+
+        // The X11 property historically uses a space-separated mode list,
+        // capped at 4095 bytes. Never publish a partially truncated mode.
+        for ( const BackendMode &mode : modes )
+        {
+            char token[64];
+            int len = snprintf( token, sizeof( token ), "%s%ux%u@%u",
+                state.modes.empty() ? "" : " ", mode.uWidth, mode.uHeight, mode.uRefresh );
+            if ( len < 0 || size_t( len ) >= sizeof( token ) || state.modes.size() + size_t( len ) > 4095 )
+                break;
+            state.modes.append( token, len );
+        }
+        return state;
     }
 
     void WriteModeListFile( std::span<const BackendMode> modes );

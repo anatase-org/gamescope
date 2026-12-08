@@ -9400,42 +9400,36 @@ void update_vrr_atoms(xwayland_ctx_t *root_ctx, bool force, bool* needs_flush = 
 
 void update_mode_atoms(xwayland_ctx_t *root_ctx, bool* needs_flush = nullptr)
 {
-	if (needs_flush)
+	auto *connector = GetBackend()->GetCurrentConnector();
+	if ( !connector )
+		return;
+
+	const bool external = connector->GetScreenType() != gamescope::GAMESCOPE_SCREEN_TYPE_INTERNAL;
+	auto state = gamescope::MakeDisplayModePropertyState( external, connector->GetModes() );
+	auto changes = gamescope::GetDisplayModePropertyChanges( root_ctx->publishedDisplayModes, state );
+
+	// A KMS change event may just be an HDR infoframe change. Rewriting
+	// identical properties tells Steam the display changed when it did not.
+	if ( changes.modes )
+	{
+		if ( external )
+			XChangeProperty(root_ctx->dpy, root_ctx->root, root_ctx->atoms.gamescopeDisplayModeListExternal, XA_STRING, 8, PropModeReplace,
+				(unsigned char *)state.modes.c_str(), state.modes.size() + 1 );
+		else
+			XDeleteProperty(root_ctx->dpy, root_ctx->root, root_ctx->atoms.gamescopeDisplayModeListExternal);
+	}
+
+	if ( changes.external )
+	{
+		unsigned long value = external ? 1 : 0;
+		XChangeProperty(root_ctx->dpy, root_ctx->root, root_ctx->atoms.gamescopeDisplayIsExternal, XA_CARDINAL, 32, PropModeReplace,
+			(unsigned char *)&value, 1 );
+	}
+
+	if ( ( changes.modes || changes.external ) && needs_flush )
 		*needs_flush = true;
 
-	if ( GetBackend()->GetCurrentConnector() && GetBackend()->GetCurrentConnector()->GetScreenType() == gamescope::GAMESCOPE_SCREEN_TYPE_INTERNAL )
-	{
-		XDeleteProperty(root_ctx->dpy, root_ctx->root, root_ctx->atoms.gamescopeDisplayModeListExternal);
-
-		uint32_t zero = 0;
-		XChangeProperty(root_ctx->dpy, root_ctx->root, root_ctx->atoms.gamescopeDisplayIsExternal, XA_CARDINAL, 32, PropModeReplace,
-			(unsigned char *)&zero, 1 );
-		return;
-	}
-
-	if ( !GetBackend()->GetCurrentConnector() )
-		return;
-
-	auto connectorModes = GetBackend()->GetCurrentConnector()->GetModes();
-
-	char modes[4096] = "";
-	int remaining_size = sizeof(modes) - 1;
-	int len = 0;
-	for (int i = 0; remaining_size > 0 && i < (int)connectorModes.size(); i++)
-	{
-		const auto& mode = connectorModes[i];
-		int mode_len = snprintf(&modes[len], remaining_size, "%s%dx%d@%d",
-			i == 0 ? "" : " ",
-			int(mode.uWidth), int(mode.uHeight), int(mode.uRefresh));
-		len += mode_len;
-		remaining_size -= mode_len;
-	}
-	XChangeProperty(root_ctx->dpy, root_ctx->root, root_ctx->atoms.gamescopeDisplayModeListExternal, XA_STRING, 8, PropModeReplace,
-		(unsigned char *)modes, strlen(modes) + 1 );
-	
-	uint32_t one = 1;
-	XChangeProperty(root_ctx->dpy, root_ctx->root, root_ctx->atoms.gamescopeDisplayIsExternal, XA_CARDINAL, 32, PropModeReplace,
-		(unsigned char *)&one, 1 );
+	root_ctx->publishedDisplayModes = std::move( state );
 }
 
 extern int g_nPreferredOutputWidth;
@@ -10555,14 +10549,17 @@ steamcompmgr_main(int argc, char **argv)
 		// Pick our width/height for this potential frame, regardless of how it might change later
 		// At some point we might even add proper locking so we get real updates atomically instead
 		// of whatever jumble of races the below might cause over a couple of frames
-		if ( currentOutputWidth != g_nOutputWidth ||
-			 currentOutputHeight != g_nOutputHeight ||
-			 currentOutputRefresh != g_nOutputRefresh ||
+		const bool bOutputModeChanged = currentOutputWidth != g_nOutputWidth ||
+			currentOutputHeight != g_nOutputHeight ||
+			currentOutputRefresh != g_nOutputRefresh;
+		if ( bOutputModeChanged ||
 			 currentOutputRotation != g_uOutputRotation ||
 			 currentHDROutput != g_bOutputHDREnabled ||
 			 currentHDRForce != g_bForceHDRSupportDebug )
 		{
-			if ( g_nXWaylandCount > 1 )
+			// HDR and composited rotation can require new render targets without
+			// changing Xwayland's logical display mode.
+			if ( bOutputModeChanged && g_nXWaylandCount > 1 )
 			{
 				g_nNestedHeight = ( g_nNestedWidth * g_nOutputHeight ) / g_nOutputWidth;
 				wlserver_lock();

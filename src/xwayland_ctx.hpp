@@ -1,6 +1,7 @@
 #pragma once
 
 #include "backend.h"
+#include "mode_list_file.h"
 #include "waitable.h"
 
 #include <mutex>
@@ -99,6 +100,7 @@ struct xwayland_ctx_t final : public gamescope::IWaitable
 		bool operator==( const EdidPropertyState & ) const = default;
 	};
 	std::optional<EdidPropertyState> publishedEdid;
+	std::optional<gamescope::DisplayModePropertyState> publishedDisplayModes;
 
 	std::unique_ptr<MouseCursor> cursor;
 

@@ -2102,15 +2102,19 @@ void gamescope_xwayland_server_t::update_output_info()
 {
 	const auto *info = &wlserver.output_info;
 
-	output->phys_width = info->phys_width;
-	output->phys_height = info->phys_height;
-	struct wl_resource *resource;
-	wl_resource_for_each(resource, &output->resources) {
-		wl_output_send_geometry(resource, 0, 0,
-			output->phys_width, output->phys_height, output->subpixel,
-			output->make, output->model, output->transform);
+	// Refreshing connector state need not imply new output geometry.
+	if ( output->phys_width != info->phys_width || output->phys_height != info->phys_height )
+	{
+		output->phys_width = info->phys_width;
+		output->phys_height = info->phys_height;
+		struct wl_resource *resource;
+		wl_resource_for_each(resource, &output->resources) {
+			wl_output_send_geometry(resource, 0, 0,
+				output->phys_width, output->phys_height, output->subpixel,
+				output->make, output->model, output->transform);
+		}
+		wlr_output_schedule_done(output);
 	}
-	wlr_output_schedule_done(output);
 
 	wlr_output_set_description(output, info->description);
 }
@@ -3673,6 +3677,9 @@ void wlserver_set_xwayland_server_mode( size_t idx, int w, int h, int nRefreshmH
 		return;
 
 	struct wlr_output *output = server->get_output();
+	if ( output->width == w && output->height == h && output->refresh == nRefreshmHz )
+		return;
+
 	struct wlr_output_state *output_state = server->get_output_state();
 	wlr_output_state_set_custom_mode(output_state, w, h, nRefreshmHz );
 	if (!wlr_output_commit_state(output, output_state))
